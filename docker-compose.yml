@@ -1,0 +1,88 @@
+version: '3.8'
+
+services:
+  # MongoDB
+  mongodb:
+    image: mongo:7.0
+    container_name: yellme_mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: adminpassword
+      MONGO_INITDB_DATABASE: yellme_db
+    volumes:
+      - mongodb_data:/data/db
+      - mongodb_config:/data/configdb
+    networks:
+      - yellme_network
+
+  # Redis
+  redis:
+    image: redis:7-alpine
+    container_name: yellme_redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes
+    volumes:
+      - redis_data:/data
+    networks:
+      - yellme_network
+
+  # ChromaDB
+  chromadb:
+    image: chromadb/chroma:0.5.23
+    container_name: yellme_chromadb
+    restart: unless-stopped
+    ports:
+      - "8001:8000"
+    environment:
+      - IS_PERSISTENT=TRUE
+      - ANONYMIZED_TELEMETRY=FALSE
+      - ALLOW_RESET=TRUE
+    volumes:
+      - chromadb_data:/chroma/chroma
+    networks:
+      - yellme_network
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: yellme_backend
+    restart: unless-stopped
+    ports:
+      - "5000:5000"
+    environment:
+      - MONGODB_URL=mongodb://admin:adminpassword@mongodb:27017
+      - REDIS_URL=redis://redis:6379
+      - CHROMA_HOST=chromadb
+      - CHROMA_PORT=8000
+    volumes:
+      - ./backend:/app
+      - backend_logs:/app/logs
+      - backend_uploads:/app/uploads
+      - backend_models:/app/models
+    depends_on:
+      - mongodb
+      - redis
+      - chromadb
+    networks:
+      - yellme_network
+    command: uvicorn app.main:app --host 0.0.0.0 --port 5000 --reload
+
+volumes:
+  mongodb_data:
+  mongodb_config:
+  redis_data:
+  chromadb_data:
+  backend_logs:
+  backend_uploads:
+  backend_models:
+
+networks:
+  yellme_network:
+    driver: bridge
